@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterable
+import collections
 from typing import IO, Any, BinaryIO
 
 import numpy.typing as npt
 import torch
 from jaxtyping import Bool, Float, Int
 from torch import Tensor
-
+import regex as re
+from cs336_basics.tokenizer import _run_train_bpe
 
 def run_linear(
     d_in: int,
@@ -561,7 +563,6 @@ def get_tokenizer(
     """
     raise NotImplementedError
 
-
 def run_train_bpe(
     input_path: str | os.PathLike,
     vocab_size: int,
@@ -589,4 +590,4 @@ def run_train_bpe(
                 representing that <token1> was merged with <token2>.
                 Merges are ordered by order of creation.
     """
-    raise NotImplementedError
+    return _run_train_bpe(input_path, vocab_size, special_tokens, **kwargs)
