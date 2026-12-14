@@ -164,3 +164,8 @@ cython_debug/
 
 # Datasets
 data/
+
+# Local scratch / profiling
+prof.out
+cs336_basics/notes.ipynb
+cs336_basics/test.py

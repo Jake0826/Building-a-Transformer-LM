@@ -47,7 +47,3 @@ gunzip owt_valid.txt.gz
 
 cd ..
 ```
-
-# Building-a-Transformer-LM
-# Building-a-Transformer-LM
-# Building-a-Transformer-LM
