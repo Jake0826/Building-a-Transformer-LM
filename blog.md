@@ -43,7 +43,7 @@ I want to emphasize step 3, even though it seems the most obvious, because getti
 
 ### Results
 
-The final version trains the full OpenWebText tokenizer (32K vocab) in **24:52** with a peak of **8.2 GB** of RAM:
+The final version trains the full OpenWebText tokenizer (32K vocab) in **24:52** with a peak of **12.6 GB** of RAM:
 
 | Stage | Time |
 |---|---|
