@@ -1,20 +1,37 @@
 # CS336 Assignment 1 Writeup
 
-## unicode1
 
-a) chr(0) returns the NULL unicode character, which Python displays as '\x00'
+## 1. Unicode
 
-b) The Python printed representation, print(chr(0)), displays chr(0) as invisible, while its string representation breaks it down into 6 characters, ["'", '\\', 'x', '0', '0', "'"] (or '\x00')
+### 1.1 Understanding Unicode
 
-c) print("this is a test" + chr(0) + "string") would look identical to print("this is a teststring"), but they are not equivalent and compare unequal since the first example includes the NULL character, which print() hides.
+**(a)** chr(0) returns the NULL unicode character, which Python displays as '\x00'
 
-## unicode2
+**(b)** The Python printed representation, print(chr(0)), displays chr(0) as invisible, while its string representation breaks it down into 6 characters, ["'", '\\', 'x', '0', '0', "'"] (or '\x00')
 
-a) 98% of the webpages use UTF 8 encoding, so for training it might be easier to just use the encoding that your data comes in, instead of having to convert to a new encoding.  Tokenizers use the BPE algorithm, which merge the most common bytes together. In UTF 32, every character from a space to 'A' uses 4 bytes, causing the initial BPE merges to not really add any new information to the data; just remove extra memory.
+**(c)** print("this is a test" + chr(0) + "string") would look identical to print("this is a teststring"), but they are not equivalent and compare unequal since the first example includes the NULL character, which print() hides.
 
-b) This only works for characters that can be described by a singular UTF 8 byte. For example, this functions works perfect for encoded 'Hello' because each of the 5 characters have 1 byte. On the other hand, encoded "שלום" breaks since its letters are multi byte. Specifically, the function breaks down into an error because it attempts to read each multi byte character as a sequence of seperate characters, despite leading with a 1, indicating it must be part of a multi byte sequence. 
+### 1.2 Unicode Encodings
+
+**(a)** 98% of the webpages use UTF 8 encoding, so for training it might be easier to just use the encoding that your data comes in, instead of having to convert to a new encoding.  Tokenizers use the BPE algorithm, which merge the most common bytes together. In UTF 32, every character from a space to 'A' uses 4 bytes, causing the initial BPE merges to not really add any new information to the data; just remove extra memory.
+
+**(b)** This only works for characters that can be described by a singular UTF 8 byte. For example, this functions works perfect for encoded 'Hello' because each of the 5 characters have 1 byte. On the other hand, encoded "שלום" breaks since its letters are multi byte. Specifically, the function breaks down into an error because it attempts to read each multi byte character as a sequence of seperate characters, despite leading with a 1, indicating it must be part of a multi byte sequence. 
+
+**(c)** bytes([200, 200]). Since 200's 8 bit encoding starts with 11, 200 must be the start of a multibyte unicode character and be followed by a byte starting with 10, which represents the continuation of a mutlibyte character.
+
+---
+
+## 2. BPE Tokenizer
+
+### 2.1 BPE Training on TinyStories
+
+**(a)** a) I was able to bring down the clock time of tokenizing Tiny Stories Train from 8:20 (cprofile run) to 1:29 (2.1 GB) by parallelizing pretokenization and using a heap for tokenization. The longest word in the vocab is ' accomplishment', which fits the theme of kids short stories so makes sense that BPE would merge its bytes into a singular token
 
 
-c) bytes([200, 200]). Since 200's 8 bit encoding starts with 11, 200 must be the start of a multibyte unicode character and be followed by a byte starting with 10, which represents the continuation of a mutlibyte character.
+**(b)** Yesterday, the biggest bottleneck was reading every single (pair, freq) for each merge. I added basic heuristics to improve its practical time, including adding a precheck looking for specific tokens (enabled me to pass initial speed test case), but for OWT text its obvious I would need to change the overall time complexity. By using a heap and no longer needing to scan over every unique single token in the text per each merge, the new biggest bottleneck comes from pretokenization, which can be further parallelized using better machines.
 
+### 2.2 BPE Training on OpenWebText
 
+**(a)** OpenWebText, 11 GB of internet text, is much noisier than the TinyStories dataset. Total training took just under 25 minutes, 11:25 for serial bpe merging and 13:07 for pretokenization over 4 cores and 8.2 GB of memory. The longest token in the vocab is 'ÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂ', likely a result of incorrect encoding and decoding across messy internet data. The longest non garbage token is ' disproportionately'.
+
+**(b)** The OpenWebText tokenizer built a much richer vocabulary, despite adding a bunch of garbage tokens compared to the Tiny Stories dataset. Since Tiny Stories consists of kids stories, you see mostly words that kids would understand, while OWT includes more complex themes and words, including ' cryptocurrencies', ' counterterrorism', and noise tokens. The vocabs are a reflection of the data it received.
