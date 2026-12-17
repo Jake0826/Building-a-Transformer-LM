@@ -30,5 +30,5 @@ def tokenizer_experiments(
 
 
 if __name__ == "__main__": 
-    tokenizer_experiments(f'data/owt_train.txt', 'owt_train', 32000, 4)
-    #tokenizer_experiments(f'data/TinyStoriesV2-GPT4-train.txt', 'TinyStoriesV2-GPT4', 10000, 4)
+    #tokenizer_experiments(f'data/owt_train.txt', 'owt_train', 32000, 4)
+    tokenizer_experiments(f'data/TinyStoriesV2-GPT4-train.txt', 'TinyStoriesV2-GPT4', 10000, 4)
