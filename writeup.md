@@ -35,3 +35,13 @@
 **(a)** OpenWebText, 11 GB of internet text, is much noisier than the TinyStories dataset. Total training took just under 25 minutes, 11:25 for serial bpe merging and 13:07 for pretokenization over 4 cores and 12.6 GB of memory. The longest token in the vocab is 'ÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂ', likely a result of incorrect encoding and decoding across messy internet data. The longest non garbage token is ' disproportionately'.
 
 **(b)** The OpenWebText tokenizer built a much richer vocabulary, despite adding a bunch of garbage tokens compared to the Tiny Stories dataset. Since Tiny Stories consists of kids stories, you see mostly words that kids would understand, while OWT includes more complex themes and words, including ' cryptocurrencies', ' counterterrorism', and noise tokens. The vocabs are a reflection of the data it received.
+
+### 2.3 Tokenizer Experiments
+
+**(a)** The TinyStories compression ratio is 4.04 bytes per token, and OWT's is 4.42 bytes per token. It intuitively makes sense that OWT would have a higher ratio, since its vocabulary has 32K tokens as opposed to TinyStories' 10K.
+
+**(b)** Tokenizing Tiny Stories on the OWT tokenizer changes its compression ratio from 4.04 bytes/token to 3.96 bytes / token. It makes sense that there is not a huge change, since there is the benefit of having more tokens in the OWT tokenizer, while the drawback of the tokenizer not fitting as well to the Tiny Stories Dataset as the OWT Tokenizer. OWT on Tiny Stories tokenizer drops from 4.42 bytes/token to 3.20 bytes / token. This drop is more drastic since OWT is now being tokenized on a smaller amount of tokens (10k instead of 32k) and the tokenizer is trained on different data.
+
+**(c)** Using the OWT vocab and merges, my tokenizer encodes 10M tokens (10M tokens × 4.42 bytes/token ≈ 44.2 MB) about every 15.6 seconds, a throughput of about 2.83 MB/s, so linearly extrapolating to the 825 GB Pile would take 825,000 MB ÷ 2.83 MB/s ≈ 80 hours. This could be cut roughly 4x, to about 20 hours, by parallelizing across 4 cores, which I have not yet implemented. The OWT Train dataset finished in just over an hour. 
+
+**(d)** All token ids are nonnegative, so I should use uint instead of int, which takes the same space but doubles the positive range. I have 32k unique token ids, so I need at least 32k unique integers. uint8 only offers up to 255 while uint16 offers up to 65k. Uint32 is overkill and wastes memory for this project.

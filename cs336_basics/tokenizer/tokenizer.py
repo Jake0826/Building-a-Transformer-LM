@@ -4,42 +4,30 @@ import collections
 import regex as re
 import pickle
 import json
+import heapq
 
 class Tokenizer:
     def __init__(self, vocab: dict[int, bytes], merges: list[tuple[bytes, bytes]], special_tokens: list[str] | None = None):
         self.vocab = vocab 
         self.inverse_vocab = {v : k for k,v in vocab.items()}
+
         self.merges = merges
+        self.merges_rank = {}
+        for rank, merge in enumerate(self.merges):
+            self.merges_rank[merge] = rank
+        self.global_merges_cache = {}
+
         self.special_tokens = special_tokens
         if self.special_tokens:
-            self.special_tokens.sort(key=len, reverse=True)
+            self.special_tokens = sorted(self.special_tokens, key=len, reverse=True)
 
 
     @classmethod
     def from_files(cls, vocab_filepath: str, merges_filepath: str, special_tokens: list[str] | None = None):
         with open(vocab_filepath, 'rb') as f:
             vocab = pickle.load(f)
-            # if vocab_filepath.endswith('.pkl'):
-            #     vocab = pickle.load(f)
-            # elif vocab_filepath.endswith('.json'):
-            #     vocab = json.load(f)
-            #     vocab = {v: k.encode('UTF-8') for k,v in vocab.items()}
-            # else:
-            #     raise NotImplementedError("Vocab file must be .json or .pkl format")
-            
         with open(merges_filepath, 'rb') as f:
             merges = pickle.load(f)
-            # if merges_filepath.endswith('.pkl'):
-            #     merges = pickle.load(f)
-            # elif merges_filepath.endswith('.txt'):
-            #     merges = []
-            #     with open("/Users/jakesilver/Documents/cs336/assignment1-basics/tests/fixtures/gpt2_merges.txt", "r") as fp:
-            #         for line in fp:
-            #             b1, b2 = line.split()
-            #             merges.append((b1.encode('UTF-8'), b2.encode('UTF-8')))
-            # else:
-            #     raise NotImplementedError("Merges file must be in .txt or .json format")
-
         return Tokenizer(vocab, merges, special_tokens)
 
     def encode(self, string: str) -> list[int]:
@@ -59,26 +47,62 @@ class Tokenizer:
 
         encoded = []
         for j in range(len(tokens)):
-            word = tokens[j]
-            if self.special_tokens and word in self.special_tokens:
-                encoded.append(self.inverse_vocab[word.encode('UTF-8')])
-            else:
-                for merge in self.merges:
+            if self.special_tokens and tokens[j] in self.special_tokens:
+                encoded.append(self.inverse_vocab[tokens[j].encode('UTF-8')])
+            elif tuple(tokens[j]) in self.global_merges_cache:
+                for token in self.global_merges_cache[tuple(tokens[j])]:
+                    encoded.append(token)
+            else:   
+                word = tokens[j].copy()
+                merge_cache = []
+                for b1, b2 in zip(word[:-1], word[1:]):
+                    if (b1, b2) in self.merges_rank:
+                        merge_cache.append((self.merges_rank[(b1, b2)], (b1, b2)))
+                
+                while len(merge_cache) > 0:
+                    to_merge = min(merge_cache)
+                    merge_cache.remove(to_merge)
+                    (_, (b1, b2)) = to_merge 
+            
                     i = 0
                     while i < len(word) - 1:
-                        if (word[i], word[i+1]) == merge:
+                        if (word[i], word[i+1]) == (b1, b2):
                             word[i] = word[i] + word[i+1]
                             word.pop(i+1)
+
+                            # Update Behind
+                            if i > 0:
+                                to_remove = (word[i-1], b1)
+                                to_add = word[i-1], word[i]
+
+                                if to_remove in self.merges_rank and (self.merges_rank[to_remove], to_remove) in merge_cache:
+                                    merge_cache.remove((self.merges_rank[to_remove], to_remove))
+                                if to_add in self.merges_rank:
+                                    merge_cache.append((self.merges_rank[to_add], to_add))
+
+                            #Update Ahead
+                            if i < len(word) - 1:
+                                to_remove = (b2, word[i+1])
+                                to_add = word[i], word[i+1]
+
+                                if to_remove in self.merges_rank and (self.merges_rank[to_remove], to_remove) in merge_cache:
+                                    merge_cache.remove((self.merges_rank[to_remove], to_remove))
+                                if to_add in self.merges_rank:
+                                    merge_cache.append((self.merges_rank[to_add], to_add))
+                            break
                         else:
                             i += 1
-                for item in word:
-                    encoded.append(self.inverse_vocab[item])
+
+                if len(tokens[j]) > 1:
+                    self.global_merges_cache[tuple(tokens[j])] = [self.inverse_vocab[token] for token in word]
+                for token in word:
+                    encoded.append(self.inverse_vocab[token])
         return encoded
 
     
     def encode_iterable(self, iterable: Iterable[str]) -> Iterator[int]:
-        for line in iterable:
-            yield from self.encode(line)
+        for i in iterable:
+            yield from self.encode(i)
     
     def decode(self, indices: list[int]) -> str:
         bytes = [self.vocab[i] for i in indices]
