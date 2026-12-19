@@ -1,4 +1,4 @@
-from cs336_basics.bpe_training.bpe_training import _run_train_bpe
+from cs336_basics.bpe_training.bpe_training import train_bpe
 from cs336_basics.tokenizer.tokenizer import Tokenizer
 import pickle
 from pathlib import Path
@@ -15,7 +15,7 @@ def bpe_experiments(
     start = datetime.now()
     SPECIAL_TOKENS = ["<|endoftext|>"]
 
-    vocab, merges = _run_train_bpe(DATA_PATH, VOCAB_SIZE, SPECIAL_TOKENS, num_processes=num_processes)
+    vocab, merges = train_bpe(DATA_PATH, VOCAB_SIZE, SPECIAL_TOKENS, num_processes=num_processes)
 
 
     with open(f'outputs/bpe_training/{dataset}_vocab.pkl', 'wb') as f:

@@ -85,5 +85,60 @@ I made two changes:
 - **Look up merges by pair.** I built a dictionary from each merge pair to its rank (its position in the merge list). For a word, I only look at its adjacent pairs, find the one with the lowest rank, merge it, and repeat until no pair is a known merge. That's about L × L work per word instead of 32K × L, so the cost no longer depends on the number of merges.
 - **Cache words I've already encoded.** Real text repeats the same words constantly, so most pre-tokens skip the merge loop entirely after their first appearance.
 
-Together, these took encoding from about **1,100 tokens/s** (roughly 5 KB/s) to about **650,000 tokens/s** (roughly 2.8 MB/s), about **600× faster**. At the naive speed, 10M tokens would take about 2.6 hours; the final version does it in about 15 seconds. Encoding all of OpenWebText's training set, about **2.7 billion tokens**, took roughly **69 minutes** on one core with a peak of **1.9 GB** of memory.
+Together, these took encoding from about **1,100 tokens/s** (roughly 5 KB/s) to about **650,000 tokens/s** (roughly 2.8 MB/s), about **600× faster**. At the naive speed, 10M tokens would take about 2.6 hours; the final version does it in about 15 seconds. Encoding all of OpenWebText's training set, about **2.7 billion tokens**, took roughly **82 minutes** on one core with a peak of **8.6 GB** of memory.
 
+## Building a LM
+
+I put together the building blocks of the LM: linear layers, embeddings, RMSNorm, SwiGLU, RoPE, softmax, scaled dot-product attention, multi-head self-attention, the Transformer block, and the full Transformer LM. I can load weights into the model and run forward passes. The most challenging portion was RoPE, which I leaned heavily on [this blog post](https://fleetwood.dev/posts/you-could-have-designed-SOTA-positional-encoding).
+
+Data flows through the model like this: token embedding → N × (RMSNorm → multi-head self-attention with RoPE → residual → RMSNorm → SwiGLU → residual) → final RMSNorm → LM head.
+
+Below is the overall architecture, from the assignment handout:
+
+![Transformer architecture](images/transformer_diagram.png)
+
+### Where the compute goes
+
+*These configs use GPT-2's sizes (layers, d_model, heads, vocab, context length), but the architecture differs: RMSNorm instead of LayerNorm, RoPE instead of learned position embeddings, SwiGLU instead of a GELU MLP, no biases, and separate embedding and LM-head weights. So the parameter counts won't match the original GPT-2 numbers (e.g., 162M here vs. 124M for GPT-2 small, mostly from the untied LM head).*
+
+**Where the parameters live.** RoPE and softmax have no learnable parameters, so everything comes from these pieces. The last column plugs in the GPT-2 XL config (vocab_size = 50,257, d_model = 1,600, d_ff = 4,288, num_layers = 48):
+
+| Component | Parameters | Count | GPT-2 XL (all layers) |
+|---|---|---|---|
+| Token embedding | vocab_size × d_model | once | 80.4M |
+| **Per Transformer block:** | | × num_layers | |
+| ┣ RMSNorm | d_model | | 76.8K |
+| ┣ Multi-head self-attention (Q, K, V, O) | 4 × d_model² | | 491.5M |
+| ┣ RMSNorm | d_model | | 76.8K |
+| ┗ SwiGLU (W₁, W₂, W₃) | 3 × d_model × d_ff | | 988.0M |
+| Final RMSNorm | d_model | once | 1.6K |
+| LM head | d_model × vocab_size | once | 80.4M |
+| **Total** | | | **1.64B (≈ 6.6 GB in fp32)** |
+
+Total = 2·vocab_size·d_model + num_layers·(4·d_model² + 2·d_model + 3·d_model·d_ff) + d_model
+
+**Where the FLOPs come from.** Multiplying an (m × n) matrix by an (n × p) matrix costs 2mnp FLOPs. Only the matrix multiplies are counted: the embedding is a lookup, and norms, RoPE, and softmax are small in comparison. The last column is one forward pass of the GPT-2 XL config (context_length = 1,024, d_model = 1,600, num_layers = 48, d_ff = 8/3 · d_model ≈ 4,267):
+
+| Component | Matrix multiply | Count | GPT-2 XL FLOPs (all layers) |
+|---|---|---|---|
+| **Per Transformer block:** | | × num_layers | |
+| ┣ Attention projections (Q, K, V, O) | (context_length × d_model) · (d_model × d_model) | 4 | 1.007T |
+| ┣ Attention scores (QKᵀ), summed over heads | (context_length × d_model) · (d_model × context_length) | 1 | 161.1B |
+| ┣ Weighted sum (softmax · V), summed over heads | (context_length × context_length) · (context_length × d_model) | 1 | 161.1B |
+| ┣ SwiGLU W₁, W₃ | (context_length × d_model) · (d_model × d_ff) | 2 | 1.342T |
+| ┗ SwiGLU W₂ | (context_length × d_ff) · (d_ff × d_model) | 1 | 671.1B |
+| LM head | (context_length × d_model) · (d_model × vocab_size) | once | 164.7B |
+| **Total** | | | **3.507T** |
+
+**As the model grows, the FFN and projections take over.** Share of forward-pass FLOPs:
+
+| Component | GPT-2 small | GPT-2 medium | GPT-2 large | GPT-2 XL |
+|---|---|---|---|---|
+| Attention projections (Q, K, V, O) | 19.9% | 24.9% | 27.2% | 28.7% |
+| Attention scores (QKᵀ + softmax·V) | 13.3% | 12.5% | 10.9% | 9.2% |
+| SwiGLU FFN | 39.8% | 49.9% | 54.5% | 57.4% |
+| LM head | 27.1% | 12.7% | 7.4% | 4.7% |
+| **Total FLOPs** | **291.6B** | **827.0B** | **1.775T** | **3.507T** |
+| **Total parameters** | **162M** | **405M** | **837M** | **1.64B** |
+
+The projections and FFN scale with num_layers × d_model², so they dominate as models get wider and deeper. The LM head starts big because of the 50K vocab, but it isn't repeated per layer and scales only linearly with d_model, so its share collapses.

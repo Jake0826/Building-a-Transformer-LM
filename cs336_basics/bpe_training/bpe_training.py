@@ -108,7 +108,7 @@ def _update_pair_counts_heap(pair_counts, new_tple, old_tple, count):
 
     return updated_pairs
 
-def _run_train_bpe(
+def train_bpe(
     input_path: str | os.PathLike,
     vocab_size: int,
     special_tokens: list[str] = ["<|endoftext|>"],
