@@ -131,3 +131,14 @@ Share of total forward-pass FLOPs for GPT-2 XL:
 | **Total FLOPs** | **3.507T** | **133.4T** |
 
 Increasing GPT-2 XL's context length from 1,024 to 16,384 increases the total FLOPs from 3.5T to 133.4T. A disproportionate share of FLOPs goes to the matrix multiplications with a context_length² dependency, QKᵀ and softmax·V. The other operations are all linear in context_length, which made their FLOPs grow by about 16×.
+## 4. Training a Transformer LM
+
+### 4.2 The SGD Optimizer
+
+**learning_rate_tuning**
+
+Code is in [`cs336_basics/experiments/toy_sgd.ipynb`](cs336_basics/experiments/toy_sgd.ipynb).
+
+![SGD loss across learning rates](images/sgd_lr_tuning.png)
+
+The huge lr = 1,000 diverges, sending the loss toward infinity because the updates are way too big. lr = 10 decays steadily but slowly, so its loss doesn't improve as much as lr = 100, where the loss gets to about 1e-23 after 10 steps.

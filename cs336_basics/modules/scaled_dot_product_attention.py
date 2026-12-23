@@ -2,7 +2,7 @@ import torch
 from einops import einsum
 from jaxtyping import Bool, Float
 from torch import Tensor
-from cs336_basics.modules.softmax import softmax
+from cs336_basics.modules.utils import softmax
 
 
 def scaled_dot_product_attention(

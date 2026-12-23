@@ -16,7 +16,7 @@ from cs336_basics.tokenizer.tokenizer import Tokenizer
 
 from cs336_basics.modules import (
     Linear, Embedding, RMSNorm, SwiGLU, SiLU, RotaryPositionalEmbedding, 
-    scaled_dot_product_attention, softmax, MultiHeadSelfAttention, TransformerBlock,
+    scaled_dot_product_attention, softmax, cross_entropy_loss, MultiHeadSelfAttention, TransformerBlock,
     Transformer
 )
 
@@ -483,7 +483,7 @@ def run_cross_entropy(
     Returns:
         Float[Tensor, ""]: The average cross-entropy loss across examples.
     """
-    raise NotImplementedError
+    return cross_entropy_loss(inputs, targets)
 
 
 def run_gradient_clipping(parameters: Iterable[torch.nn.Parameter], max_l2_norm: float) -> None:
