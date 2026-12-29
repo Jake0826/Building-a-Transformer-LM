@@ -6,6 +6,7 @@ from torch import Tensor
 
 
 # https://fleetwood.dev/posts/you-could-have-designed-SOTA-positional-encoding
+# https://www.youtube.com/watch?v=hCzJo4ui1P8
 class RotaryPositionalEmbedding(nn.Module):
     cos: torch.Tensor
     sin: torch.Tensor
@@ -15,9 +16,9 @@ class RotaryPositionalEmbedding(nn.Module):
         positions = torch.arange(max_seq_len, device=device, dtype=torch.float32)
         exponents = torch.arange(0, d_k, 2, device=device)
         inv_freq = torch.pow(theta, -exponents / d_k)
-        angles = einsum(positions, inv_freq, "positions, freq -> positions freq")
-        self.register_buffer("cos", torch.cos(angles), persistent=False)
-        self.register_buffer("sin", torch.sin(angles), persistent=False)
+        emb = einsum(positions, inv_freq, "positions, freq -> positions freq")
+        self.register_buffer("cos", torch.cos(emb), persistent=False)
+        self.register_buffer("sin", torch.sin(emb), persistent=False)
 
     def forward(
         self, x: Float[Tensor, " ... sequence_length d_k"], token_positions: Int[Tensor, " ... sequence_length"]

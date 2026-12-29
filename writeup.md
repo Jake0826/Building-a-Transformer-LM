@@ -142,3 +142,112 @@ Code is in [`cs336_basics/experiments/toy_sgd.ipynb`](cs336_basics/experiments/t
 ![SGD loss across learning rates](images/sgd_lr_tuning.png)
 
 The huge lr = 1,000 diverges, sending the loss toward infinity because the updates are way too big. lr = 10 decays steadily but slowly, so its loss doesn't improve as much as lr = 100, where the loss gets to about 1e-23 after 10 steps.
+
+### 4.3 AdamW
+
+**adamw_accounting**
+
+**(a)** Peak memory for one training step with AdamW, in float32, split into parameters, gradients, optimizer state and activations.
+
+Notation: B = batch_size, T = context_length, d = d_model, h = num_heads, V = vocab_size, L = num_layers, d_ff = 8/3 · d. Every tensor is float32 (4 bytes).
+
+| Part | Floats | Bytes |
+|---|---|---|
+| Parameters | P | 4P |
+| Gradients | P | 4P |
+| Optimizer state (m, v) | 2P | 8P |
+| Activations | A | 4A |
+| **Total** | **4P + A** | **16P + 4A** |
+
+The number of gradients equals the number of parameters, since each parameter has a gradient. The optimizer state is 2P, since each parameter has a stored m and v value.
+
+**Parameters**
+
+P = 2·V·d + L·(12·d² + 2·d) + d (from 3.1(a), with 3·d·d_ff = 8·d²)
+
+**Activations**, counting one stored output per listed operation:
+
+| Component | Output shape | Elements |
+|---|---|---|
+| **Per Transformer block:** | | × L |
+| ┣ RMSNorm (`ln1`) | (B, T, d) | B·T·d |
+| ┣ Q, K, V projections (W_Q, W_K, W_V) | 3 × (B, T, d) | 3·B·T·d |
+| ┣ QKᵀ (attention scores) | (B, h, T, T) | B·h·T² |
+| ┣ Softmax | (B, h, T, T) | B·h·T² |
+| ┣ Weighted sum (softmax · V) | (B, T, d) | B·T·d |
+| ┣ Output projection (W_O) | (B, T, d) | B·T·d |
+| ┣ RMSNorm (`ln2`) | (B, T, d) | B·T·d |
+| ┣ W₁ | (B, T, d_ff) | B·T·d_ff |
+| ┣ W₃ | (B, T, d_ff) | B·T·d_ff |
+| ┣ SiLU | (B, T, d_ff) | B·T·d_ff |
+| ┣ Element-wise product | (B, T, d_ff) | B·T·d_ff |
+| ┗ W₂ | (B, T, d) | B·T·d |
+| Final RMSNorm | (B, T, d) | B·T·d |
+| Output embedding (LM head) | (B, T, V) | B·T·V |
+| Cross-entropy on logits | (B, T, V) | B·T·V |
+
+Per block: 8·B·T·d + 4·B·T·d_ff + 2·B·h·T² = (56/3)·B·T·d + 2·B·h·T²
+
+A = L·((56/3)·B·T·d + 2·B·h·T²) + B·T·d + 2·B·T·V
+
+**Total peak memory = 16P + 4A bytes**
+
+**(b)** Memory for a GPT-2 XL-shaped model as a function of batch size, and the largest batch size that fits in 80 GB.
+
+For GPT-2 XL (V = 50,257, T = 1,024, L = 48, d = 1,600, h = 25, d_ff = 8/3 · d), using GB = 10⁹ bytes. Calculations are in [`cs336_basics/experiments/lm_size.ipynb`](cs336_basics/experiments/lm_size.ipynb).
+
+**Memory ≈ 16.36 · batch_size + 26.17 GB**
+
+**Max batch size = 3**: (80 − 26.17) / 16.36 ≈ 3.29. B = 3 uses 75.2 GB and fits; B = 4 needs 91.6 GB and does not.
+
+This comes from plugging the GPT-2 XL config into 16P + 4A from (a). The fixed part, 16P (parameters, gradients, and optimizer state), is 26.17 GB, and the activations, 4A, add 16.36 GB per sequence in the batch. The breakdowns are below.
+
+*Fixed part, 16P.* P = 2·V·d + L·(12·d² + 2·d) + d ≈ 1.636B parameters.
+
+| Part | Bytes | GB |
+|---|---|---|
+| Parameters | 4P | 6.54 |
+| Gradients | 4P | 6.54 |
+| Optimizer state (m, v) | 8P | 13.08 |
+| **Total** | **16P** | **26.17** |
+
+*Per-sequence part, 4A at B = 1.*
+
+| Term | Floats | GB |
+|---|---|---|
+| L · (56/3)·T·d | 1.468B | 5.87 |
+| L · 2·h·T² (attention scores + softmax) | 2.517B | 10.07 |
+| T·d (final RMSNorm) | 1.6M | 0.01 |
+| 2·T·V (LM head + cross-entropy) | 102.9M | 0.41 |
+| **Total** | **4.089B** | **16.36** |
+
+**(c)** FLOPs for one step of AdamW.
+
+**AdamW step ≈ 14*P FLOPs**, counting each element-wise add, multiply, divide, square, and square root as 1 FLOP. Scalar-only math (e.g., `lr * weight_decay`, `1 - beta_1`, and the bias-corrected `lr_t`) is computed once per tensor, so it is negligible.
+
+| Update | Operations per parameter element | FLOPs |
+|---|---|---|
+| Weight decay: θ ← θ − αλθ | multiply, subtract | 2 |
+| First moment: m ← β₁m + (1 − β₁)g | 2 multiplies, add | 3 |
+| Second moment: v ← β₂v + (1 − β₂)g² | square, 2 multiplies, add | 4 |
+| Update: θ ← θ − αₜ · m / (√v + ε) | sqrt, add, divide, multiply, subtract | 5 |
+| **Total** | | **14** |
+
+For GPT-2 XL, 14 × 1.636B ≈ 23 GFLOPs per step. That's about 150× less than one forward pass on a single sequence (3.5 TFLOPs), and it doesn't scale with batch size, so the optimizer step is negligible for compute, even though its state is half of the fixed memory in (b).
+
+**(d)** Time to train GPT-2 XL for 400K steps at batch size 1,024 on a single H100 at 50% MFU.
+
+**Training time ≈ 4,840 hours, about 200 days.**
+
+| Step | Value |
+|---|---|
+| Forward FLOPs per sequence (1,024 tokens, from 3.1(b)) | 3.507 × 10¹² |
+| × batch size 1,024 | 3.59 × 10¹⁵ |
+| × 3 (forward + backward, with backward = 2× forward) | 1.08 × 10¹⁶ per step |
+| × 400,000 steps | 4.31 × 10²¹ total |
+| Effective throughput: 495 TFLOP/s × 0.5 | 2.475 × 10¹⁴ FLOP/s |
+| Time: total ÷ throughput | 1.74 × 10⁷ s ≈ 4,840 hours |
+
+The AdamW step (14P ≈ 2.3 × 10¹⁰ FLOPs, from (c)) is about 500,000× smaller than a training step, so it's ignored.
+
+The × 3 comes from the backward pass doing two matmuls for every forward matmul. For a linear layer Y = X·W, the backward pass computes the gradient for the input (∂L/∂Y · Wᵀ) and the gradient for the weight (Xᵀ · ∂L/∂Y), each the same size as the forward matmul. The 50% MFU accounts for time the GPU isn't doing useful matmul math, such as moving data and running non-matmul ops.

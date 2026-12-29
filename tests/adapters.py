@@ -17,7 +17,7 @@ from cs336_basics.tokenizer.tokenizer import Tokenizer
 from cs336_basics.modules import (
     Linear, Embedding, RMSNorm, SwiGLU, SiLU, RotaryPositionalEmbedding, 
     scaled_dot_product_attention, softmax, cross_entropy_loss, MultiHeadSelfAttention, TransformerBlock,
-    Transformer
+    Transformer, AdamW
 )
 
 def run_linear(
@@ -502,7 +502,7 @@ def get_adamw_cls() -> Any:
     """
     Returns a torch.optim.Optimizer that implements AdamW.
     """
-    raise NotImplementedError
+    return AdamW
 
 
 def run_get_lr_cosine_schedule(

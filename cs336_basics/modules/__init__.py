@@ -8,3 +8,4 @@ from cs336_basics.modules.scaled_dot_product_attention import scaled_dot_product
 from cs336_basics.modules.multihead_self_attention import MultiHeadSelfAttention
 from cs336_basics.modules.transformer_block import TransformerBlock
 from cs336_basics.modules.transformer_lm import Transformer
+from cs336_basics.modules.adamw import AdamW
