@@ -1,6 +1,7 @@
 import torch
 from jaxtyping import Float, Int
 from torch import Tensor
+import math
 
 
 def softmax(x: Float[Tensor, "..."], dim: int) -> Float[Tensor, "..."]:
@@ -23,3 +24,15 @@ def cross_entropy_loss_naive(
     probs = softmax(inputs, -1)
     probs = torch.gather(probs, -1, targets.unsqueeze(-1))
     return -torch.log(probs).mean()
+
+
+def lr_cosine_schedule(
+    it: int, max_learning_rate: float, min_learning_rate: float, warmup_iters: int, cosine_cycle_iters: int
+):
+    if it < warmup_iters:
+        return (it / warmup_iters) * max_learning_rate
+    elif warmup_iters <= it <= cosine_cycle_iters:
+        tmp = 1 + math.cos(((it - warmup_iters) / (cosine_cycle_iters - warmup_iters)) * math.pi)
+        return min_learning_rate + 0.5 * tmp * (max_learning_rate - min_learning_rate)
+    else:
+        return min_learning_rate

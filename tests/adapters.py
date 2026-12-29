@@ -17,7 +17,7 @@ from cs336_basics.tokenizer.tokenizer import Tokenizer
 from cs336_basics.modules import (
     Linear, Embedding, RMSNorm, SwiGLU, SiLU, RotaryPositionalEmbedding, 
     scaled_dot_product_attention, softmax, cross_entropy_loss, MultiHeadSelfAttention, TransformerBlock,
-    Transformer, AdamW
+    Transformer, AdamW, lr_cosine_schedule
 )
 
 def run_linear(
@@ -530,7 +530,7 @@ def run_get_lr_cosine_schedule(
     Returns:
         Learning rate at the given iteration under the specified schedule.
     """
-    raise NotImplementedError
+    return lr_cosine_schedule(it, max_learning_rate, min_learning_rate, warmup_iters, cosine_cycle_iters)
 
 
 def run_save_checkpoint(
