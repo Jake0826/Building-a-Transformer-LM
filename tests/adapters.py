@@ -17,7 +17,7 @@ from cs336_basics.tokenizer.tokenizer import Tokenizer
 from cs336_basics.modules import (
     Linear, Embedding, RMSNorm, SwiGLU, SiLU, RotaryPositionalEmbedding, 
     scaled_dot_product_attention, softmax, cross_entropy_loss, MultiHeadSelfAttention, TransformerBlock,
-    Transformer, AdamW, lr_cosine_schedule
+    Transformer, AdamW, lr_cosine_schedule, gradient_clipping
 )
 
 def run_linear(
@@ -495,7 +495,7 @@ def run_gradient_clipping(parameters: Iterable[torch.nn.Parameter], max_l2_norm:
 
     The gradients of the parameters (parameter.grad) should be modified in-place.
     """
-    raise NotImplementedError
+    gradient_clipping(parameters, max_l2_norm)
 
 
 def get_adamw_cls() -> Any:

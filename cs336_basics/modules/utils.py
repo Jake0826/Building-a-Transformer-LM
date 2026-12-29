@@ -2,6 +2,7 @@ import torch
 from jaxtyping import Float, Int
 from torch import Tensor
 import math
+from collections.abc import Iterable
 
 
 def softmax(x: Float[Tensor, "..."], dim: int) -> Float[Tensor, "..."]:
@@ -36,3 +37,18 @@ def lr_cosine_schedule(
         return min_learning_rate + 0.5 * tmp * (max_learning_rate - min_learning_rate)
     else:
         return min_learning_rate
+
+
+def gradient_clipping(parameters: Iterable[torch.nn.Parameter], max_l2_norm: float) -> None:
+    parameters = list(parameters)
+    eps = 1e-6
+    l2_norm = 0
+    for parameter in parameters:
+        if parameter.grad is not None:
+            l2_norm += torch.linalg.vector_norm(parameter.grad) ** 2
+    l2_norm = l2_norm**0.5
+    if l2_norm > max_l2_norm:
+        scaling_factor = max_l2_norm / (l2_norm + eps)
+        for parameter in parameters:
+            if parameter.grad is not None:
+                parameter.grad *= scaling_factor
