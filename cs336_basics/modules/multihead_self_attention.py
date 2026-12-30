@@ -4,7 +4,7 @@ from einops import rearrange
 from jaxtyping import Float, Int
 from torch import Tensor
 from cs336_basics.modules.linear import Linear
-from cs336_basics.modules.scaled_dot_product_attention import scaled_dot_product_attention
+from cs336_basics.modules.utils import scaled_dot_product_attention
 from cs336_basics.modules.rope import RotaryPositionalEmbedding
 
 

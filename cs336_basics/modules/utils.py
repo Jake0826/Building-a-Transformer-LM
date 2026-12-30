@@ -1,5 +1,5 @@
 import torch
-from jaxtyping import Float, Int
+from jaxtyping import Float, Int, Bool
 from typing import IO, BinaryIO
 from torch import Tensor
 import math
@@ -8,12 +8,27 @@ import numpy.typing as npt
 import numpy as np
 import random
 import os
+from einops import einsum
 
+
+
+def scaled_dot_product_attention(
+    Q: Float[Tensor, " ... queries d_k"],
+    K: Float[Tensor, " ... keys d_k"],
+    V: Float[Tensor, " ... keys d_v"],
+    mask: Bool[Tensor, " ... queries keys"] | None = None,
+) -> Float[Tensor, " ... queries d_v"]:
+
+    attn_scores = einsum(Q, K, "... queries d_k, ... keys d_k -> ... queries keys") / Q.size(-1) ** 0.5
+    if mask is not None:
+        attn_scores = attn_scores.masked_fill(~mask, -torch.inf)
+
+    soft = softmax(attn_scores, -1)
+    return einsum(soft, V, "... queries keys, ... keys d_v -> ... queries d_v")
 
 def softmax(x: Float[Tensor, "..."], dim: int) -> Float[Tensor, "..."]:
     exp_logits = torch.exp(x - torch.amax(x, dim=dim, keepdim=True))
     return exp_logits / torch.sum(exp_logits, dim=dim, keepdim=True)
-
 
 def cross_entropy_loss(
     inputs: Float[Tensor, " batch_size vocab_size"], targets: Int[Tensor, " batch_size"]
