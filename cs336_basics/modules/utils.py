@@ -1,11 +1,14 @@
 import torch
 from jaxtyping import Float, Int
+from typing import IO, BinaryIO
 from torch import Tensor
 import math
 from collections.abc import Iterable
 import numpy.typing as npt
-import numpy as np 
+import numpy as np
 import random
+import os
+
 
 def softmax(x: Float[Tensor, "..."], dim: int) -> Float[Tensor, "..."]:
     exp_logits = torch.exp(x - torch.amax(x, dim=dim, keepdim=True))
@@ -55,15 +58,37 @@ def gradient_clipping(parameters: Iterable[torch.nn.Parameter], max_l2_norm: flo
             if parameter.grad is not None:
                 parameter.grad *= scaling_factor
 
+
 def get_batch(dataset: npt.NDArray, batch_size: int, context_length: int, device: str) -> tuple[Tensor, Tensor]:
     x = dataset[:-1]
     y = dataset[1:]
     indices = random.sample(range(0, len(dataset) - context_length), batch_size)
     x_batches, y_batches = [], []
     for idx in indices:
-        x_batches.append(x[idx:idx+context_length])
-        y_batches.append(y[idx:idx+context_length])
+        x_batches.append(x[idx : idx + context_length])
+        y_batches.append(y[idx : idx + context_length])
     x_batches = torch.from_numpy(np.stack(x_batches)).long().to(device)
     y_batches = torch.from_numpy(np.stack(y_batches)).long().to(device)
     return x_batches, y_batches
 
+
+def save_checkpoint(
+    model: torch.nn.Module,
+    optimizer: torch.optim.Optimizer,
+    iteration: int,
+    out: str | os.PathLike | BinaryIO | IO[bytes],
+) -> None:
+
+    weights = {"iteration": iteration, "model": model.state_dict(), "optimizer": optimizer.state_dict()}
+    torch.save(weights, out)
+
+
+def load_checkpoint(
+    src: str | os.PathLike | BinaryIO | IO[bytes],
+    model: torch.nn.Module,
+    optimizer: torch.optim.Optimizer,
+) -> int:
+    checkpoint = torch.load(src)
+    model.load_state_dict(checkpoint["model"])
+    optimizer.load_state_dict(checkpoint["optimizer"])
+    return checkpoint["iteration"]
