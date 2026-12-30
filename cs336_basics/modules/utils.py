@@ -3,7 +3,9 @@ from jaxtyping import Float, Int
 from torch import Tensor
 import math
 from collections.abc import Iterable
-
+import numpy.typing as npt
+import numpy as np 
+import random
 
 def softmax(x: Float[Tensor, "..."], dim: int) -> Float[Tensor, "..."]:
     exp_logits = torch.exp(x - torch.amax(x, dim=dim, keepdim=True))
@@ -52,3 +54,16 @@ def gradient_clipping(parameters: Iterable[torch.nn.Parameter], max_l2_norm: flo
         for parameter in parameters:
             if parameter.grad is not None:
                 parameter.grad *= scaling_factor
+
+def get_batch(dataset: npt.NDArray, batch_size: int, context_length: int, device: str) -> tuple[Tensor, Tensor]:
+    x = dataset[:-1]
+    y = dataset[1:]
+    indices = random.sample(range(0, len(dataset) - context_length), batch_size)
+    x_batches, y_batches = [], []
+    for idx in indices:
+        x_batches.append(x[idx:idx+context_length])
+        y_batches.append(y[idx:idx+context_length])
+    x_batches = torch.from_numpy(np.stack(x_batches)).long().to(device)
+    y_batches = torch.from_numpy(np.stack(y_batches)).long().to(device)
+    return x_batches, y_batches
+

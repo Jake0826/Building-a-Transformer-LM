@@ -17,7 +17,7 @@ from cs336_basics.tokenizer.tokenizer import Tokenizer
 from cs336_basics.modules import (
     Linear, Embedding, RMSNorm, SwiGLU, SiLU, RotaryPositionalEmbedding, 
     scaled_dot_product_attention, softmax, cross_entropy_loss, MultiHeadSelfAttention, TransformerBlock,
-    Transformer, AdamW, lr_cosine_schedule, gradient_clipping
+    Transformer, AdamW, lr_cosine_schedule, gradient_clipping, get_batch
 )
 
 def run_linear(
@@ -449,7 +449,7 @@ def run_get_batch(
         is the sampled input sequences, and the second tuple item is the corresponding
         language modeling labels.
     """
-    raise NotImplementedError
+    return get_batch(dataset, batch_size, context_length, device)
 
 
 def run_softmax(in_features: Float[Tensor, " ..."], dim: int) -> Float[Tensor, " ..."]:
