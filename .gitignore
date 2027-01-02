@@ -172,3 +172,4 @@ outputs/
 prof.out
 cs336_basics/notes.ipynb
 cs336_basics/test.py
+wandb

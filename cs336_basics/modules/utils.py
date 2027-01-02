@@ -9,8 +9,17 @@ import numpy as np
 import random
 import os
 from einops import einsum
+from cs336_basics.modules.transformer_lm import Transformer
+import numpy.typing as npt
 
-
+# https://stackoverflow.com/questions/57416925/best-practices-for-generating-a-random-seeds-to-seed-pytorch
+def seed_everything(seed=42):
+  random.seed(seed)
+  os.environ['PYTHONHASHSEED'] = str(seed)
+  np.random.seed(seed)
+  torch.manual_seed(seed)
+  torch.backends.cudnn.deterministic = True
+  torch.backends.cudnn.benchmark = False
 
 def scaled_dot_product_attention(
     Q: Float[Tensor, " ... queries d_k"],
@@ -26,9 +35,11 @@ def scaled_dot_product_attention(
     soft = softmax(attn_scores, -1)
     return einsum(soft, V, "... queries keys, ... keys d_v -> ... queries d_v")
 
+
 def softmax(x: Float[Tensor, "..."], dim: int) -> Float[Tensor, "..."]:
     exp_logits = torch.exp(x - torch.amax(x, dim=dim, keepdim=True))
     return exp_logits / torch.sum(exp_logits, dim=dim, keepdim=True)
+
 
 def cross_entropy_loss(
     inputs: Float[Tensor, " batch_size vocab_size"], targets: Int[Tensor, " batch_size"]
@@ -107,3 +118,30 @@ def load_checkpoint(
     model.load_state_dict(checkpoint["model"])
     optimizer.load_state_dict(checkpoint["optimizer"])
     return checkpoint["iteration"]
+
+
+def millify(n: float) -> str:
+    millnames = ["", " Thousand", " Million", " Billion", " Trillion"]
+    n = float(n)
+    millidx = max(0, min(len(millnames) - 1, int(math.floor(0 if n == 0 else math.log10(abs(n)) / 3))))
+
+    return "{:.3f}{}".format(n / 10 ** (3 * millidx), millnames[millidx])
+
+
+def calculate_model_parameters(vocab_size: int, d_model: int, num_layers: int, d_ff: int) -> int:
+    embedding_params = vocab_size * d_model
+    transformer_layer = d_model + 4 * d_model * d_model + d_model + 3 * d_model * d_ff
+    transformer_all = transformer_layer * num_layers
+    final = d_model + d_model * vocab_size
+    return embedding_params + transformer_all + final
+
+
+def calculate_flops(vocab_size: int, context_length: int, d_model: int, num_layers: int, d_ff: int) -> int:
+    attn_proj = 4 * 2 * (context_length * d_model**2)
+    attn_scores = 2 * context_length**2 * d_model
+    attn_weights = 2 * d_model * context_length**2
+    swiglu13 = 2 * 2 * (d_model * context_length * d_ff)
+    swiglu2 = 2 * d_model * context_length * d_ff
+    head = 2 * d_model * context_length * vocab_size
+    attn_swiglu = attn_proj + attn_scores + attn_weights + swiglu13 + swiglu2
+    return num_layers * attn_swiglu + head
